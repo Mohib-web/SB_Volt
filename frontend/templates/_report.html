@@ -1,0 +1,9 @@
+{# A submitted completion report (read-only). Used by the admin booking_detail
+   and the technician job_detail pages. Expects `report` or `booking.report`/`job.report`. #}
+{% set r = report or (booking.report if booking is defined else job.report) %}
+<dl class="report-list">
+  <div><dt>Work notes</dt><dd>{{ r.work_notes }}</dd></div>
+  <div><dt>Completion details</dt><dd>{{ r.completion_details }}</dd></div>
+  <div><dt>Important observations</dt><dd>{{ r.observations }}</dd></div>
+</dl>
+<p class="report-meta"><i class="bi bi-check2-circle" aria-hidden="true"></i> Submitted {{ r.submitted_on | datefmt }}</p>

@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}New booking{% endblock %}
+{% block topbar_actions %}{% endblock %}
+
+{# 4500.00 -> "4500", 4500.50 -> "4500.50" (value for a number input) #}
+{% macro money(p) -%}{{ p | int if p == p | int else p }}{%- endmacro %}
+
+{# One repeatable service-line row. `i` is the row number ("__i__" in the JS template). #}
+{% macro line_row(i, line, err, services) -%}
+  <div class="line-row{{ ' has-error' if err }}" data-line>
+    <div class="line-service">
+      <label class="visually-hidden" for="line-service-{{ i }}">Service</label>
+      <select id="line-service-{{ i }}" name="service_id" class="form-select{{ ' is-invalid' if err }}" data-line-service
+              {% if err %}aria-invalid="true" aria-describedby="line-error-{{ i }}"{% endif %}>
+        <option value="">Choose a service…</option>
+        {% for s in services %}
+          <option value="{{ s.id }}" data-price="{{ money(s.unit_price) }}"
+                  {% if line.service_id == s.id | string %}selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="line-qty">
+      <label class="visually-hidden" for="line-qty-{{ i }}">Quantity</label>
+      <input type="number" id="line-qty-{{ i }}" name="qty" class="form-control" min="1" max="1000" step="1"
+             inputmode="numeric" value="{{ line.qty or 1 }}" data-line-qty>
+    </div>
+    <div class="line-price">
+      <label class="visually-hidden" for="line-price-{{ i }}">Unit price in PKR</label>
+      <input type="number" id="line-price-{{ i }}" name="unit_price" class="form-control" min="0" step="0.01"
+             inputmode="decimal" value="{{ line.unit_price }}" placeholder="Base price" data-line-price>
+    </div>
+    <div class="line-total num" data-line-total aria-label="Line total">PKR 0</div>
+    <button type="button" class="btn line-remove" data-line-remove aria-label="Remove this service line">
+      <i class="bi bi-trash" aria-hidden="true"></i>
+    </button>
+    {% if err %}<div class="invalid-feedback d-block line-error" id="line-error-{{ i }}">{{ err }}</div>{% endif %}
+  </div>
+{%- endmacro %}
+
+{% block content %}
+<div class="booking-layout">
+
+  {# ===== LEFT: the form ===== #}
+  <section class="panel booking-main" aria-labelledby="bookingFormTitle">
+    <h2 id="bookingFormTitle" class="panel-title">Booking details</h2>
+    {# POST: INSERT INTO service_bookings + one booking_details row per service line, in ONE transaction. #}
+    <form method="post" novalidate data-booking-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label for="f-customer_id" class="form-label">Customer <span class="req" aria-hidden="true">*</span></label>
+          {# app.js copies the chosen customer's address into the address field and fills the Customer card. #}
+          <select id="f-customer_id" name="customer_id" required data-customer-select
+                  class="form-select{{ ' is-invalid' if errors.customer_id }}"
+                  {% if errors.customer_id %}aria-invalid="true" aria-describedby="customer_idError"{% endif %}>
+            <option value="">Choose a customer…</option>
+            {% for c in customers %}
+              <option value="{{ c.id }}" data-name="{{ c.name }}" data-phone="{{ c.phone }}"
+                      data-address="{{ c.address }}" data-bookings="{{ c.bookings }}"
+                      {% if values.customer_id | string == c.id | string %}selected{% endif %}>{{ c.name }} ({{ c.phone }})</option>
+            {% endfor %}
+          </select>
+          {% if errors.customer_id %}<div class="invalid-feedback d-block" id="customer_idError">{{ errors.customer_id }}</div>{% endif %}
+          <div class="form-text">New customer? <a href="{{ url_for('customers.form') }}" class="link-flat">Add them first</a>.</div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+          {% set err = errors.scheduled_date %}
+          <label for="f-scheduled_date" class="form-label">Scheduled date <span class="req" aria-hidden="true">*</span></label>
+          <input type="date" id="f-scheduled_date" name="scheduled_date" required min="{{ today.isoformat() }}"
+                 value="{{ values.scheduled_date or '' }}" data-booking-date
+                 class="form-control{{ ' is-invalid' if err }}"
+                 {% if err %}aria-invalid="true" aria-describedby="scheduled_dateError"{% endif %}>
+          {% if err %}<div class="invalid-feedback d-block" id="scheduled_dateError">{{ err }}</div>{% endif %}
+        </div>
+
+        <div class="col-12">{{ ui.field('address', 'Job address', values, errors, kind='textarea', rows=2,
+                                        help="Filled in from the customer's address; change it if the job is somewhere else.") }}</div>
+
+        <div class="col-12 mb-3">
+          {% set err = errors.technician_id %}
+          <label for="f-technician_id" class="form-label">Assign technician <span class="text-muted-flat fw-normal">(optional)</span></label>
+          <select id="f-technician_id" name="technician_id" data-booking-tech
+                  class="form-select{{ ' is-invalid' if err }}"
+                  aria-describedby="technician_idHelp{{ ' technician_idError' if err }}"
+                  {% if err %}aria-invalid="true"{% endif %}>
+            <option value="">Assign later</option>
+            {% for t in technicians %}
+              <option value="{{ t.id }}" {% if values.technician_id | string == t.id | string %}selected{% endif %}>
+                {{ t.name }}{{ ' · ' ~ t.speciality if t.speciality }} ({{ t.status }})
+              </option>
+            {% endfor %}
+          </select>
+          <div class="form-text" id="technician_idHelp">With a technician the booking starts as Confirmed, without one as Pending.</div>
+          {% if err %}<div class="invalid-feedback d-block" id="technician_idError">{{ err }}</div>{% endif %}
+        </div>
+      </div>
+
+      {# ---- Repeatable service lines ---- #}
+      <fieldset class="lines-block{{ ' has-error' if errors.lines }}" aria-describedby="{{ 'linesError' if errors.lines }}">
+        <legend class="form-label">Services <span class="req" aria-hidden="true">*</span></legend>
+        <div class="line-row line-row-head" aria-hidden="true">
+          <span>Service</span><span>Qty</span><span>Unit price (PKR)</span><span class="text-end">Line total</span><span></span>
+        </div>
+        <div data-lines>
+          {% for line in lines %}{{ line_row(loop.index0, line, line_errors.get(loop.index0), services) }}{% endfor %}
+        </div>
+        {% if errors.lines %}<div class="invalid-feedback d-block" id="linesError">{{ errors.lines }}</div>{% endif %}
+
+        <div class="lines-foot">
+          <button type="button" class="btn btn-outline-primary-flat btn-sm" data-line-add>
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add another service
+          </button>
+          <div class="lines-total">Lines total <span class="num" data-lines-total aria-live="polite">PKR 0</span></div>
+        </div>
+        <template data-line-template>{{ line_row('__i__', {'service_id': '', 'qty': '1', 'unit_price': ''}, None, services) }}</template>
+      </fieldset>
+
+      {{ ui.field('notes', 'Notes', values, errors, kind='textarea', required=False,
+                  placeholder='Access details, customer requests…') }}
+
+      <div class="form-actions">
+        <a href="{{ url_for('bookings.list_bookings') }}" class="btn btn-outline-flat">Cancel</a>
+        <button type="submit" class="btn btn-primary">Create booking</button>
+      </div>
+    </form>
+  </section>
+
+  {# ===== RIGHT: live summary (sticky; below the form under 992px) ===== #}
+  <aside class="booking-aside" aria-label="Booking summary">
+    <section class="panel side-card" aria-labelledby="custCardTitle" data-customer-card>
+      <h2 id="custCardTitle" class="panel-title">Customer</h2>
+      <p class="side-placeholder" data-customer-empty>
+        <i class="bi bi-person" aria-hidden="true"></i> Choose a customer to see their details.
+      </p>
+      <dl class="detail-list" data-customer-details hidden>
+        <div><dt>Name</dt><dd data-cust="name"></dd></div>
+        <div><dt>Phone</dt><dd data-cust="phone"></dd></div>
+        <div><dt>Address</dt><dd data-cust="address"></dd></div>
+        <div><dt>Previous bookings</dt><dd class="num" data-cust="bookings"></dd></div>
+      </dl>
+    </section>
+
+    <section class="panel side-card" aria-labelledby="sumCardTitle">
+      <h2 id="sumCardTitle" class="panel-title">Booking summary</h2>
+      <dl class="detail-list">
+        <div><dt>Scheduled</dt><dd data-sum="date">Not set</dd></div>
+        <div><dt>Technician</dt><dd data-sum="tech">Assign later</dd></div>
+        <div><dt>Starts as</dt><dd data-sum="status">{{ ui.status_pill('Pending') }}</dd></div>
+      </dl>
+      <ul class="sum-lines" data-sum-lines>
+        <li class="side-placeholder">No services yet.</li>
+      </ul>
+      <div class="sum-total"><span>Lines total</span><span class="num" data-sum="total">PKR 0</span></div>
+    </section>
+
+    {% set free = technicians | selectattr('status', 'equalto', 'Available') | list %}
+    <section class="panel side-card" aria-labelledby="freeCardTitle">
+      <h2 id="freeCardTitle" class="panel-title">Available technicians <span class="count">{{ free | length }}</span></h2>
+      <ul class="free-list">
+        {% for t in free %}
+        <li>
+          <span class="avatar avatar-sm" aria-hidden="true">{{ t.name[:1] }}</span>
+          <span class="free-who"><strong>{{ t.name }}</strong><span>{{ t.speciality or 'General' }}</span></span>
+          <button type="button" class="btn btn-outline-primary-flat btn-sm" data-pick-tech="{{ t.id }}"
+                  aria-label="Assign {{ t.name }}">Assign</button>
+        </li>
+        {% else %}
+        <li class="side-placeholder">Every technician is on a job right now.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

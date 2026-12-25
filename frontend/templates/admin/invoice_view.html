@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Invoice {{ invoice.invoice_no }}{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('invoices.list_invoices') }}" class="btn btn-outline-flat no-print"><i class="bi bi-arrow-left" aria-hidden="true"></i> Invoices</a>
+  {# The PDF is built on the server with ReportLab (services/invoice_pdf.py). #}
+  <a href="{{ url_for('invoices.pdf', invoice_id=invoice.id) }}" class="btn btn-outline-flat no-print">
+    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Download PDF
+  </a>
+  {% if invoice.balance > 0 %}
+    <button type="button" class="btn btn-primary no-print" data-bs-toggle="modal" data-bs-target="#paymentModal">
+      <i class="bi bi-cash" aria-hidden="true"></i> Record Payment
+    </button>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{# Printable invoice. style.css hides the sidebar, top bar and buttons when printing. #}
+<article class="panel invoice-sheet" aria-labelledby="invoiceHeading">
+  <header class="invoice-head">
+    <div class="invoice-brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="SB Services logo" class="invoice-logo">
+      <div>
+        <div class="invoice-company">SB Services</div>
+        <div class="text-muted-flat">“It's all about trust” · Electrical, Solar &amp; CCTV · Karachi</div>
+      </div>
+    </div>
+    <div class="invoice-meta">
+      <h2 id="invoiceHeading" class="invoice-no">{{ invoice.invoice_no }}</h2>
+      {{ ui.status_pill(invoice.status) }}
+      <dl>
+        <div><dt>Issued</dt><dd>{{ invoice.issue_date | datefmt }}</dd></div>
+        <div><dt>Due</dt><dd>{{ invoice.due_date | datefmt }}</dd></div>
+        <div><dt>Job</dt><dd>{{ invoice.booking_code }}</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <section class="invoice-to" aria-label="Billed to">
+    <div class="label-caps">Billed to</div>
+    <div class="fw-semibold">{{ invoice.customer.name }}</div>
+    <div>{{ invoice.customer.phone }}{% if invoice.customer.email %} · {{ invoice.customer.email }}{% endif %}</div>
+    <div>{{ booking.address }}</div>
+  </section>
+
+  <div class="table-responsive">
+    <table class="table flat-table">
+      <thead>
+        <tr><th scope="col">Service</th><th scope="col" class="text-end">Qty</th>
+            <th scope="col" class="text-end">Unit price</th><th scope="col" class="text-end">Amount</th></tr>
+      </thead>
+      <tbody>
+        {% for ln in booking.line_rows %}
+        <tr><td>{{ ln.service.name }}</td><td class="text-end">{{ ln.qty }}</td>
+            <td class="text-end text-nowrap">{{ ln.unit_price | pkr }}</td>
+            <td class="text-end text-nowrap">{{ ln.line_total | pkr }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="invoice-bottom">
+    <section class="invoice-payments" aria-labelledby="paymentsTitle">
+      <h3 id="paymentsTitle" class="label-caps">Payments received</h3>
+      {% if invoice.payments %}
+        <ul class="payment-list">
+          {% for p in invoice.payments %}
+            <li><span>{{ p.date | datefmt }} · {{ p.method }}{% if p.reference %} ({{ p.reference }}){% endif %}</span>
+                <span class="text-nowrap">{{ p.amount | pkr }}</span></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted-flat">No payments yet.</p>
+      {% endif %}
+    </section>
+
+    <dl class="invoice-totals">
+      <div><dt>Lines total</dt><dd>{{ invoice.lines_total | pkr }}</dd></div>
+      <div><dt>Discount</dt><dd>- {{ invoice.discount | pkr }}</dd></div>
+      <div class="grand"><dt>Total</dt><dd>{{ invoice.total | pkr }}</dd></div>
+      <div><dt>Paid</dt><dd>- {{ invoice.paid | pkr }}</dd></div>
+      <div class="balance"><dt>Balance due</dt><dd>{{ invoice.balance | pkr }}</dd></div>
+    </dl>
+  </div>
+</article>
+
+{# ---- Record Payment modal ---------------------------------------------- #}
+<div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    {# POST: INSERT INTO payments. A trigger refuses overpayment and updates the invoice status. #}
+    <form class="modal-content" method="post" action="{{ url_for('payments.record', invoice_id=invoice.id) }}"
+          data-payment-form data-balance="{{ invoice.balance }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h2 class="modal-title" id="paymentModalTitle">Record payment · {{ invoice.invoice_no }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted-flat">Balance due: <strong>{{ invoice.balance | pkr }}</strong></p>
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label for="payAmount" class="form-label">Amount (PKR)</label>
+            <input type="number" id="payAmount" name="amount" class="form-control" min="1" max="{{ invoice.balance }}"
+                   step="1" required inputmode="numeric" aria-describedby="payAmountError">
+            <div id="payAmountError" class="invalid-feedback">Enter an amount from PKR 1 up to the balance ({{ invoice.balance | pkr }}).</div>
+          </div>
+          <div class="col-sm-6">
+            <label for="payDate" class="form-label">Date</label>
+            <input type="date" id="payDate" name="date" class="form-control" value="{{ today.isoformat() }}" required>
+          </div>
+          <div class="col-sm-6">
+            <label for="payMethod" class="form-label">Method</label>
+            <select id="payMethod" name="method" class="form-select">
+              {% for m in methods %}<option>{{ m }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label for="payRef" class="form-label">Reference</label>
+            <input type="text" id="payRef" name="reference" class="form-control" placeholder="Txn / cheque no. (optional)">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-flat" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

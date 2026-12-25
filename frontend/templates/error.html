@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}error-body{% endblock %}
+
+{# One flat error page for 400 / 403 / 404 / 405 / 500 / 503 (see app.py).
+   Never shows technical details: those go to the server log. #}
+{% block layout %}
+<main id="main" class="error-shell">
+  <div class="error-card">
+    <img src="{{ url_for('static', filename='img/logo.png') }}" alt="" class="error-logo">
+    <p class="error-code">Error {{ code }}</p>
+    <h1 class="error-title">{{ title }}</h1>
+    <p class="error-text">{{ message }}</p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">
+      <i class="bi bi-house" aria-hidden="true"></i>
+      {{ 'Back to my home page' if current_user else 'Go to sign in' }}
+    </a>
+  </div>
+</main>
+{% endblock %}

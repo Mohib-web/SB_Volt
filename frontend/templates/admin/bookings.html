@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Bookings{% endblock %}
+
+{% block content %}
+<section class="panel" aria-labelledby="bookingsTitle">
+  <div class="panel-head">
+    <h2 id="bookingsTitle" class="panel-title">Bookings</h2>
+  </div>
+
+  {# Status filter tabs: plain links with ?status=..., so they work without JavaScript.
+     The filter is WHERE booking_status = %s in SQL. #}
+  {% set tech_arg = technician.id if technician else None %}
+  {% if technician %}
+    <p class="filter-chip-row">
+      <span class="filter-chip">
+        <i class="bi bi-person-badge" aria-hidden="true"></i> Technician: <strong>{{ technician.name }}</strong>
+        <a href="{{ url_for('bookings.list_bookings', status=active_tab if active_tab != 'All' else None) }}"
+           class="filter-chip-clear" aria-label="Show bookings of every technician">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </a>
+      </span>
+    </p>
+  {% endif %}
+  <nav class="filter-tabs" aria-label="Filter bookings by status">
+    {% for tab in tabs %}
+      <a href="{{ url_for('bookings.list_bookings', status=tab if tab != 'All' else None, technician=tech_arg) }}"
+         class="filter-tab{% if tab == active_tab %} active{% endif %}"
+         {% if tab == active_tab %}aria-current="page"{% endif %}>
+        {{ tab }} <span class="tab-count">{{ counts[tab] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <div class="table-responsive">
+    <table class="table flat-table" data-searchable>
+      <thead>
+        <tr><th scope="col">Job ID</th><th scope="col">Customer</th><th scope="col">Service</th>
+            <th scope="col">Scheduled</th><th scope="col">Technician</th><th scope="col">Status</th>
+            <th scope="col">Invoice</th></tr>
+      </thead>
+      <tbody>
+        {% for b in bookings %}
+        <tr>
+          <td><a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="job-id">{{ b.code }}</a></td>
+          <td>{{ b.customer.name }}</td>
+          <td>{{ b.service_summary }}</td>
+          <td class="text-nowrap">{{ b.scheduled_date | datefmt }}</td>
+          <td>{{ b.technician.name if b.technician else 'Unassigned' }}</td>
+          <td>{{ ui.status_pill(b.status) }}</td>
+          <td>{{ ui.invoice_action(b) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-row">No {{ active_tab | lower }} bookings{{ ' for ' ~ technician.name if technician }}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{{ ui.invoice_modal(default_due) }}
+{% endblock %}

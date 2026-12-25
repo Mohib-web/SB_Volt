@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+{# 4 stat cards. Every number is a COUNT query in routes/admin_dashboard.py. #}
+<section class="stat-grid" aria-label="Today at a glance">
+  {{ ui.stat_card("Today's bookings", stats.todays_bookings) }}
+  {{ ui.stat_card("Active jobs", stats.active_jobs) }}
+  {{ ui.stat_card("Technicians free", stats.technicians_free ~ " / " ~ stats.technicians_total) }}
+  {{ ui.stat_card("Pending invoices", stats.pending_invoices) }}
+</section>
+
+<div class="row g-4 row-equal">
+  <div class="col-lg-8 col-xl-9">
+    <section class="panel" aria-labelledby="recentJobsTitle">
+      <div class="panel-head">
+        <h2 id="recentJobsTitle" class="panel-title">Recent jobs</h2>
+        <a href="{{ url_for('bookings.list_bookings') }}" class="btn btn-outline-primary-flat btn-sm">
+          All bookings <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </a>
+      </div>
+      <div class="table-responsive">
+        <table class="table flat-table" data-searchable>
+          <thead>
+            <tr><th scope="col">Job ID</th><th scope="col">Customer</th><th scope="col">Service</th>
+                <th scope="col">Technician</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+          </thead>
+          <tbody>
+            {% for job in jobs %}
+            <tr>
+              <td><a href="{{ url_for('bookings.detail', booking_id=job.id) }}" class="job-id">{{ job.code }}</a></td>
+              <td>{{ job.customer.name }}</td>
+              <td>{{ job.service_summary }}</td>
+              <td>{{ job.technician.name if job.technician else 'Unassigned' }}</td>
+              <td>{{ ui.status_pill(job.status) }}</td>
+              <td>{{ ui.invoice_action(job) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="empty-row">No open or recent jobs in the last 3 days.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-lg-4 col-xl-3">
+    <section class="panel panel-fill" aria-labelledby="techTitle">
+      <h2 id="techTitle" class="panel-title">Technicians</h2>
+      <ul class="tech-list">
+        {% for t in technicians %}
+          <li><span>{{ t.name }}</span>{{ ui.availability(t.status) }}</li>
+        {% endfor %}
+      </ul>
+      <div class="panel-foot">
+        <a href="{{ url_for('technicians.list_technicians') }}" class="btn btn-outline-primary-flat btn-sm">
+          <i class="bi bi-person-badge" aria-hidden="true"></i> All technicians
+        </a>
+      </div>
+    </section>
+  </div>
+</div>
+
+{{ ui.invoice_modal(default_due) }}
+{% endblock %}

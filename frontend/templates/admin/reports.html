@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+{# Chart data is passed to app.js as JSON (not hard-coded in JavaScript).
+   The values come from the GROUP BY queries in routes/reports.py. #}
+<script type="application/json" id="chartData">
+  {{ {"revenue": revenue, "technicians": per_technician} | tojson }}
+</script>
+
+<div class="row g-4 row-equal">
+  <div class="col-xl-7">
+    <section class="panel" aria-labelledby="revenueTitle">
+      <h2 id="revenueTitle" class="panel-title">Monthly revenue received</h2>
+      <div class="chart-box">
+        <canvas id="revenueChart" role="img"
+                aria-label="Bar chart of payments received per month for the last six months"></canvas>
+      </div>
+      {# Same numbers as text, for screen readers and printing. #}
+      <table class="visually-hidden">
+        <caption>Monthly revenue</caption>
+        {% for r in revenue %}<tr><th scope="row">{{ r.label }}</th><td>{{ r.amount | pkr }}</td></tr>{% endfor %}
+      </table>
+    </section>
+  </div>
+  <div class="col-xl-5">
+    <section class="panel" aria-labelledby="techChartTitle">
+      <h2 id="techChartTitle" class="panel-title">Completed jobs per technician</h2>
+      <div class="chart-box">
+        <canvas id="techChart" role="img" aria-label="Bar chart of completed jobs per technician"></canvas>
+      </div>
+      <table class="visually-hidden">
+        <caption>Completed jobs per technician</caption>
+        {% for t in per_technician %}<tr><th scope="row">{{ t.name }}</th><td>{{ t.count }}</td></tr>{% endfor %}
+      </table>
+    </section>
+  </div>
+
+  <div class="col-xl-7">
+    <section class="panel" aria-labelledby="balancesTitle">
+      <h2 id="balancesTitle" class="panel-title">Invoice balances</h2>
+      <div class="table-responsive">
+        <table class="table flat-table">
+          <thead>
+            <tr><th scope="col">Invoice</th><th scope="col">Customer</th><th scope="col">Due</th>
+                <th scope="col" class="text-end">Total</th><th scope="col" class="text-end">Balance</th>
+                <th scope="col">Status</th></tr>
+          </thead>
+          <tbody>
+            {% for i in open_invoices %}
+            <tr>
+              <td><a href="{{ url_for('invoices.view', invoice_id=i.id) }}" class="job-id">{{ i.invoice_no }}</a></td>
+              <td>{{ i.customer.name }}</td>
+              <td class="text-nowrap">{{ i.due_date | datefmt }}</td>
+              <td class="text-end text-nowrap">{{ i.total | pkr }}</td>
+              <td class="text-end text-nowrap fw-semibold">{{ i.balance | pkr }}</td>
+              <td>{{ ui.status_pill(i.status) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="empty-row">Every invoice is fully paid.</td></tr>
+            {% endfor %}
+          </tbody>
+          {% if open_invoices %}
+          <tfoot>
+            <tr><th scope="row" colspan="4" class="text-end">Total outstanding</th>
+                <td class="text-end text-nowrap fw-bold">{{ open_invoices | sum(attribute='balance') | pkr }}</td><td></td></tr>
+          </tfoot>
+          {% endif %}
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-5">
+    <section class="panel panel-fill" aria-labelledby="lowStockTitle">
+      <h2 id="lowStockTitle" class="panel-title">Low-stock items</h2>
+      {# R5 lists items with stock_qty <= reorder_level, so "at or below" is the exact wording. #}
+      {% set n_low = low_stock | length %}
+      <p class="stock-summary">
+        {% if n_low %}<span class="count count-danger">{{ n_low }}</span>
+          item{{ 's' if n_low != 1 }} at or below reorder level
+        {% else %}No items at or below reorder level{% endif %}
+      </p>
+      {# One row per item from R5 (stock_qty <= reorder_level): stock vs reorder level as a thin bar. #}
+      <ul class="stock-list">
+        {% for item in low_stock %}
+          {% set pct = ((item.stock / item.reorder_level * 100) if item.reorder_level else 100) | round | int %}
+          {% set is_below = item.stock < item.reorder_level %}
+          <li>
+            <div class="stock-row">
+              <span class="stock-name">{{ item.name }}</span>
+              <span class="stock-qty num">{{ item.stock }} / {{ item.reorder_level }} {{ item.unit }}</span>
+            </div>
+            <div class="stock-bar{{ ' is-below' if is_below else ' is-at' }}" role="img"
+                 aria-label="{{ item.stock }} in stock, reorder level {{ item.reorder_level }}">
+              <span style="width: {{ [pct, 100] | min }}%"></span>
+            </div>
+            <div class="stock-meta">
+              {{ item.category }}{% if item.supplier %} · {{ item.supplier }}{% endif %}
+              · {% if is_below %}reorder {{ item.reorder_level - item.stock }} {{ item.unit }}{% else %}at reorder level{% endif %}
+            </div>
+          </li>
+        {% else %}
+          <li class="stock-empty">All items are above their reorder level.</li>
+        {% endfor %}
+      </ul>
+      <div class="panel-foot">
+        {% if low_stock %}
+          {# Shortfall x unit cost for the items above (no extra query). #}
+          {% set ns = namespace(cost=0) %}
+          {% for item in low_stock %}{% set ns.cost = ns.cost + [item.reorder_level - item.stock, 0] | max * item.unit_cost %}{% endfor %}
+          <dl class="restock-box">
+            <div><dt>Estimated restock cost</dt><dd>{{ ns.cost | pkr }}</dd></div>
+            <div class="restock-note"><dt class="visually-hidden">Basis</dt><dd>To bring every item back up to its reorder level</dd></div>
+          </dl>
+        {% endif %}
+        <a href="{{ url_for('inventory.list_items') }}" class="btn btn-outline-primary-flat btn-sm">
+          <i class="bi bi-box-seam" aria-hidden="true"></i> Open inventory
+        </a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block vendor_scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+{% endblock %}

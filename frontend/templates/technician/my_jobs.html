@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}My Jobs{% endblock %}
+{% block page_subtitle %}<p class="page-subtitle">Jobs assigned to {{ current_user.display_name }}</p>{% endblock %}
+
+{% block content %}
+{# Only this technician's jobs: routes/technician.py filters by the signed-in employee_id.
+   No prices, invoices or payments are sent to this page. #}
+<section class="job-grid" aria-label="My jobs" data-searchable-cards>
+  {% for job in jobs %}
+  <article class="panel job-card" data-search-item>
+    <div class="job-card-head">
+      <a href="{{ url_for('technician.job_detail', booking_id=job.id) }}" class="job-id">{{ job.code }}</a>
+      {{ ui.status_pill(job.status) }}
+    </div>
+    <h2 class="job-customer">{{ job.customer.name }}</h2>
+    <ul class="job-facts">
+      <li><i class="bi bi-calendar-event" aria-hidden="true"></i>
+        {{ job.scheduled_date | datefmt }}{% if job.scheduled_date == today %} <strong>(today)</strong>{% endif %}</li>
+      <li><i class="bi bi-telephone" aria-hidden="true"></i> {{ job.customer.phone }}</li>
+      <li><i class="bi bi-geo-alt" aria-hidden="true"></i> {{ job.address }}</li>
+      <li><i class="bi bi-wrench" aria-hidden="true"></i>
+        {% for s in job.services %}{{ s.name }} × {{ s.qty }}{% if not loop.last %}, {% endif %}{% else %}To be confirmed on site{% endfor %}</li>
+    </ul>
+    <a href="{{ url_for('technician.job_detail', booking_id=job.id) }}" class="btn btn-outline-flat btn-sm">
+      Open job<span class="visually-hidden"> {{ job.code }}</span>
+    </a>
+  </article>
+  {% else %}
+  <p class="empty-row">No jobs assigned to you.</p>
+  {% endfor %}
+</section>
+{% endblock %}

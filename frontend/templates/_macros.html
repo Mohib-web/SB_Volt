@@ -1,0 +1,125 @@
+{#
+  _macros.html - reusable pieces, imported by pages with:
+      {% import "_macros.html" as ui %}
+  so the same markup is never copy-pasted.
+#}
+
+{# ---- Status pill ---------------------------------------------------------
+   One rounded, solid-colour label for booking, invoice and stock statuses.
+   The colour comes from style.css: "In Progress" -> .pill-in-progress #}
+{% macro status_pill(status) -%}
+  <span class="pill pill-{{ status | lower | replace(' ', '-') }}">{{ status }}</span>
+{%- endmacro %}
+
+
+{# ---- Stat card (dashboard / payments / reports) -------------------------- #}
+{% macro stat_card(label, value, note=None) -%}
+  <div class="stat-card">
+    <div class="stat-label">{{ label }}</div>
+    <div class="stat-value">{{ value }}</div>
+    {% if note %}<div class="stat-note">{{ note }}</div>{% endif %}
+  </div>
+{%- endmacro %}
+
+
+{# ---- Technician availability dot ---------------------------------------- #}
+{% macro availability(status) -%}
+  <span class="availability {{ 'is-busy' if status == 'On job' else 'is-free' }}">
+    <span class="dot" aria-hidden="true"></span>{{ status }}
+  </span>
+{%- endmacro %}
+
+
+{# ---- Invoice action: the KEY business rule ------------------------------
+   - Completed + has service lines + no invoice  -> orange "Generate Invoice"
+   - already invoiced                            -> "View invoice" link
+   - anything else (Pending, In Progress, ...)   -> a dash
+   booking.can_generate_invoice comes from the completed_jobs_awaiting_invoice view.
+   The button opens the single modal rendered by invoice_modal() below. #}
+{% macro invoice_action(booking, size='sm') -%}
+  {% if booking.can_generate_invoice %}
+    <button type="button" class="btn btn-accent btn-{{ size }}"
+            data-bs-toggle="modal" data-bs-target="#invoiceModal"
+            data-invoice-url="{{ url_for('invoices.generate', booking_id=booking.id) }}"
+            data-job-code="{{ booking.code }}"
+            data-customer="{{ booking.customer.name }}"
+            data-lines-total="{{ booking.lines_total }}">
+      Generate Invoice
+    </button>
+  {% elif booking.invoice %}
+    <a href="{{ url_for('invoices.view', invoice_id=booking.invoice.id) }}" class="btn btn-outline-flat btn-{{ size }}">
+      View invoice
+    </a>
+  {% else %}
+    <span class="text-muted-flat" aria-label="No invoice action yet">&mdash;</span>
+  {% endif %}
+{%- endmacro %}
+
+
+{# ---- Generate Invoice modal (rendered ONCE per page) ---------------------
+   app.js fills in the job code, lines total and form action from the button
+   that opened it, and keeps the live preview up to date. #}
+{% macro invoice_modal(default_due) -%}
+  <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      {# POST -> CALL generate_invoice(...): the procedure checks every rule and inserts the invoice. #}
+      <form class="modal-content" method="post" action="#" data-invoice-form novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h2 class="modal-title" id="invoiceModalTitle">Generate invoice · <span data-field="job-code"></span></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted-flat mb-3">Customer: <strong data-field="customer"></strong></p>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label for="invDueDate" class="form-label">Due date</label>
+              <input type="date" class="form-control" id="invDueDate" name="due_date" required
+                     value="{{ default_due }}">
+            </div>
+            <div class="col-sm-6">
+              <label for="invDiscount" class="form-label">Discount (PKR)</label>
+              <input type="number" class="form-control" id="invDiscount" name="discount" min="0" step="1" value="0"
+                     inputmode="numeric" data-discount aria-describedby="invDiscountHelp">
+              <div id="invDiscountHelp" class="invalid-feedback">Discount cannot be more than the lines total.</div>
+            </div>
+          </div>
+
+          {# Live preview: Lines total - Discount = Invoice total #}
+          <dl class="invoice-preview" aria-live="polite">
+            <div><dt>Lines total</dt><dd data-preview="lines">PKR 0</dd></div>
+            <div><dt>Discount</dt><dd data-preview="discount">- PKR 0</dd></div>
+            <div class="preview-total"><dt>Invoice total</dt><dd data-preview="total">PKR 0</dd></div>
+          </dl>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-flat" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-accent">Confirm &amp; generate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{%- endmacro %}
+
+
+{# ---- Form field with label + inline error -------------------------------
+   kind: any <input> type, or 'textarea'. An error from the server turns the
+   field red and is announced to screen readers via aria-describedby. #}
+{% macro field(name, label, values, errors, kind='text', required=True, placeholder='', help=None, rows=3) -%}
+  {% set err = errors.get(name) if errors else None %}
+  {% set described = (name ~ 'Error' if err else '') ~ (' ' ~ name ~ 'Help' if help else '') %}
+  <div class="mb-3">
+    <label for="f-{{ name }}" class="form-label">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+    {% if kind == 'textarea' %}
+      <textarea id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}"
+                class="form-control{{ ' is-invalid' if err }}"{{ ' required' if required }}
+                {% if err %}aria-invalid="true"{% endif %}{% if described %} aria-describedby="{{ described | trim }}"{% endif %}>{{ values.get(name, '') }}</textarea>
+    {% else %}
+      <input type="{{ kind }}" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}" placeholder="{{ placeholder }}"
+             class="form-control{{ ' is-invalid' if err }}"{{ ' required' if required }}
+             {% if err %}aria-invalid="true"{% endif %}{% if described %} aria-describedby="{{ described | trim }}"{% endif %}>
+    {% endif %}
+    {% if help %}<div class="form-text" id="{{ name }}Help">{{ help }}</div>{% endif %}
+    {% if err %}<div class="invalid-feedback d-block" id="{{ name }}Error">{{ err }}</div>{% endif %}
+  </div>
+{%- endmacro %}

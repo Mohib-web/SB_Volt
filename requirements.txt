@@ -1,0 +1,6 @@
+flask>=3.0
+flask-wtf>=1.2              # CSRF protection
+mysql-connector-python>=8.0.33
+python-dotenv>=1.0          # reads backend/.env
+reportlab>=4.2,<5           # invoice PDF (5.x needs Pillow 13+)
+pytest>=8                   # tests/ (python -m pytest)

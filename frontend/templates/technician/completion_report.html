@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Completion report{% endblock %}
+{% block page_subtitle %}<p class="page-subtitle">{{ job.code }} · {{ job.customer.name }}</p>{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('technician.job_detail', booking_id=job.id) }}" class="btn btn-outline-flat"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to job</a>
+{% endblock %}
+
+{% block content %}
+<section class="panel form-panel" aria-labelledby="reportFormTitle">
+  <h2 id="reportFormTitle" class="panel-title">Complete this job</h2>
+  <p class="panel-hint">All three fields are required. Submitting this report is the only way to mark the job
+    <strong>Completed</strong>. If there is nothing to report under observations, write <em>None</em>.</p>
+
+  {# POST -> CALL submit_completion_report(...): saves the report and completes the job in one transaction. #}
+  <form method="post" novalidate data-report-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ ui.field('work_notes', 'Work notes', values, errors, kind='textarea',
+                placeholder='What work did you do? e.g. Installed 3 ceiling fans with regulators.') }}
+    {{ ui.field('completion_details', 'Completion details', values, errors, kind='textarea',
+                placeholder='How was it tested / handed over? e.g. All fans tested at every speed.') }}
+    {{ ui.field('observations', 'Important observations', values, errors, kind='textarea', rows=2,
+                placeholder="Anything the office or customer should know. Write 'None' if nothing.") }}
+    <div class="form-actions">
+      <a href="{{ url_for('technician.job_detail', booking_id=job.id) }}" class="btn btn-outline-flat">Cancel</a>
+      <button type="submit" class="btn btn-success-flat">Submit report &amp; complete job</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

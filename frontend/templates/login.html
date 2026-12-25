@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body_class %}login-body{% endblock %}
+
+{# The login page replaces the whole sidebar layout: navy brand panel (left), sign-in card (right).
+   One form: the server reads the role from user_accounts and sends Admins to the dashboard and
+   Technicians to My Jobs. Show/hide password, empty-field check and the spinner live in app.js (initLogin). #}
+{% block layout %}
+<main id="main" class="login-shell">
+
+  {# ---- Brand panel (a slim top bar under 768px) ---- #}
+  <section class="login-hero" aria-label="About SB Volt">
+    {# Flat decorative pattern: circles and diamonds in a lighter navy at low opacity. #}
+    <div class="login-pattern" aria-hidden="true">
+      <span class="shape shape-circle shape-1"></span>
+      <span class="shape shape-diamond shape-2"></span>
+      <span class="shape shape-circle shape-3"></span>
+      <span class="shape shape-diamond shape-4"></span>
+      <span class="shape shape-circle shape-5"></span>
+      <span class="shape shape-diamond shape-6"></span>
+    </div>
+
+    {# Under 768px only: slim top bar with the icon logo and the name. #}
+    <div class="login-mobile-brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="" class="login-mobile-logo">
+      <span class="brand-name">SB Volt</span>
+    </div>
+
+    <div class="login-hero-inner">
+      <img src="{{ url_for('static', filename='img/logo_full.png') }}"
+           alt="SB Services logo: gold tools above a house, with the tagline It's all about trust" class="login-logo">
+
+      <div class="login-hero-copy">
+        <h2 class="login-hero-title">SB Volt Electrical Service</h2>
+        <p class="login-tagline">It's all about trust</p>
+        <ul class="login-features">
+          <li><span class="feature-icon"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+              Book and track every job</li>
+          <li><span class="feature-icon"><i class="bi bi-lightning-charge" aria-hidden="true"></i></span>
+              Technicians update work in real time</li>
+          <li><span class="feature-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+              Invoices and payments in one place</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="login-area">
+      <i class="bi bi-geo-alt" aria-hidden="true"></i> Metroville 3, Scheme 33, Karachi
+    </p>
+  </section>
+
+  {# ---- Sign-in panel ---- #}
+  <section class="login-panel">
+    <div class="login-card">
+      <h1 class="login-title">Welcome back</h1>
+      <p class="login-sub">Sign in to continue to SB Volt</p>
+
+      {# Notes from other pages ("You have been signed out.", "Please sign in to continue."). #}
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="login-note login-note-{{ category }}" role="status">
+          <i class="bi bi-info-circle" aria-hidden="true"></i> {{ message }}
+        </p>
+      {% endfor %}
+
+      {# One generic message for every failed sign-in (set by routes/auth.py). #}
+      <div id="loginError" class="login-error" role="alert" {% if not error %}hidden{% endif %}>
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <span data-login-error-text>{{ error or '' }}</span>
+      </div>
+
+      {# The server checks the username and the Werkzeug password hash in user_accounts. #}
+      <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}" class="login-form"
+            id="loginForm" aria-label="Sign in" novalidate data-login-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="mb-3">
+          <label for="username" class="form-label">Username</label>
+          <div class="input-icon">
+            <i class="bi bi-person" aria-hidden="true"></i>
+            <input type="text" id="username" name="username" class="form-control{{ ' is-invalid' if error }}"
+                   value="{{ username or '' }}" autocomplete="username" maxlength="50"
+                   autocapitalize="none" spellcheck="false" aria-describedby="loginError" required
+                   {% if error %}aria-invalid="true"{% endif %} {% if not username %}autofocus{% endif %}>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label for="password" class="form-label">Password</label>
+          <div class="input-icon">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input type="password" id="password" name="password" class="form-control has-toggle{{ ' is-invalid' if error }}"
+                   autocomplete="current-password" aria-describedby="loginError" required
+                   {% if error %}aria-invalid="true"{% endif %} {% if username %}autofocus{% endif %}>
+            <button type="button" class="password-toggle" data-password-toggle="password"
+                    aria-label="Show password" aria-pressed="false" aria-controls="password">
+              <i class="bi bi-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="login-options">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="remember" name="remember" value="1">
+            <label class="form-check-label" for="remember">Remember me</label>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-accent w-100 login-submit" data-login-submit>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true" hidden data-login-spinner></span>
+          <span data-login-label>Sign in</span>
+        </button>
+
+        <p class="login-forgot">
+          <i class="bi bi-question-circle" aria-hidden="true"></i>
+          Forgot password? Contact the administrator.
+        </p>
+      </form>
+    </div>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Payments{% endblock %}
+
+{% block content %}
+<section class="stat-grid stat-grid-3" aria-label="Payment summary">
+  {{ ui.stat_card("Received this month", this_month | pkr, today.strftime('%B %Y')) }}
+  {{ ui.stat_card("Total received", total_received | pkr, "All recorded payments") }}
+  {{ ui.stat_card("Outstanding balance", outstanding | pkr, "Across unpaid & partial invoices") }}
+</section>
+
+<section class="panel" aria-labelledby="paymentsTitle">
+  <h2 id="paymentsTitle" class="panel-title">Payment history</h2>
+  <div class="table-responsive">
+    {# Rows: payments JOIN v_invoice_payment_summary, newest first #}
+    <table class="table flat-table" data-searchable>
+      <thead>
+        <tr><th scope="col">Date</th><th scope="col">Invoice</th><th scope="col">Customer</th>
+            <th scope="col">Method</th><th scope="col">Reference</th><th scope="col" class="text-end">Amount</th></tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="text-nowrap">{{ p.date | datefmt }}</td>
+          <td><a href="{{ url_for('invoices.view', invoice_id=p.invoice_id) }}" class="job-id">{{ p.invoice.invoice_no }}</a></td>
+          <td>{{ p.invoice.customer.name }}</td>
+          <td>{{ p.method }}</td>
+          <td>{{ p.reference or '—' }}</td>
+          <td class="text-end text-nowrap fw-semibold">{{ p.amount | pkr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Invoices{% endblock %}
+
+{% block content %}
+<section class="panel" aria-labelledby="invoicesTitle">
+  <div class="panel-head">
+    <h2 id="invoicesTitle" class="panel-title">Invoices <span class="count">{{ invoices | length }}</span></h2>
+  </div>
+  <p class="panel-hint">Invoices are created from a completed booking with the orange <strong>Generate Invoice</strong> button.</p>
+  <div class="table-responsive">
+    {# Rows: the v_invoice_payment_summary view (paid and balance per invoice) #}
+    <table class="table flat-table" data-searchable>
+      <thead>
+        <tr><th scope="col">Invoice no.</th><th scope="col">Job</th><th scope="col">Customer</th>
+            <th scope="col">Issued</th><th scope="col" class="text-end">Total</th>
+            <th scope="col" class="text-end">Paid</th><th scope="col" class="text-end">Balance</th>
+            <th scope="col">Status</th></tr>
+      </thead>
+      <tbody>
+        {% for i in invoices %}
+        <tr>
+          <td><a href="{{ url_for('invoices.view', invoice_id=i.id) }}" class="job-id">{{ i.invoice_no }}</a></td>
+          <td><a href="{{ url_for('bookings.detail', booking_id=i.booking_id) }}" class="link-flat">{{ i.booking_code }}</a></td>
+          <td>{{ i.customer.name }}</td>
+          <td class="text-nowrap">{{ i.issue_date | datefmt }}</td>
+          <td class="text-end text-nowrap">{{ i.total | pkr }}</td>
+          <td class="text-end text-nowrap">{{ i.paid | pkr }}</td>
+          <td class="text-end text-nowrap fw-semibold">{{ i.balance | pkr }}</td>
+          <td>{{ ui.status_pill(i.status) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

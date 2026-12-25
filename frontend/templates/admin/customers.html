@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Customers{% endblock %}
+
+{% block content %}
+<section class="panel" aria-labelledby="customersTitle">
+  <div class="panel-head">
+    <h2 id="customersTitle" class="panel-title">All customers <span class="count">{{ customers | length }}</span></h2>
+    <a href="{{ url_for('customers.form') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-person-plus" aria-hidden="true"></i> Add customer
+    </a>
+  </div>
+  <p class="panel-hint">Use the search box at the top to filter by name, phone, email or area.</p>
+  <div class="table-responsive">
+    {# Rows: SELECT ... FROM customers ORDER BY customer_name #}
+    <table class="table flat-table" data-searchable>
+      <thead>
+        <tr><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Email</th>
+            <th scope="col">Address</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+      </thead>
+      <tbody>
+        {% for c in customers %}
+        <tr>
+          <td class="fw-semibold">{{ c.name }}</td>
+          <td class="text-nowrap">{{ c.phone }}</td>
+          <td>{{ c.email or '—' }}</td>
+          <td>{{ c.address }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('customers.form', customer_id=c.id) }}" class="btn btn-outline-flat btn-sm">
+              Edit<span class="visually-hidden"> {{ c.name }}</span>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="empty-row" data-empty-message hidden>No customers match your search.</p>
+  </div>
+</section>
+{% endblock %}

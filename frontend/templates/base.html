@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · SB Volt</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
+
+  {# Fonts: Montserrat (headings/numbers) + Open Sans (body). style.css has system-font fallbacks
+     so the page still looks right offline. #}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Open+Sans:wght@400;600&display=swap">
+
+  {# Local copies (frontend/static/vendor) so the demo works without internet. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+  {# asset_url adds ?v=<modified time>: a changed style.css is never served from the browser cache. #}
+  <link rel="stylesheet" href="{{ asset_url('css/style.css') }}">
+</head>
+<body class="{% block body_class %}app-body{% endblock %}">
+<a class="skip-link" href="#main">Skip to content</a>
+
+{% block layout %}
+{#- Admin and technician pages share this layout. The sidebar menu is a block:
+    the default picks the admin or technician menu from the signed-in role. -#}
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="sidebar-brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="SB Services logo" class="sidebar-logo">
+      <div>
+        <div class="brand-name">SB Volt</div>
+        <div class="brand-sub">Electrical Service</div>
+      </div>
+      <button class="sidebar-toggle d-md-none" type="button" data-bs-toggle="collapse"
+              data-bs-target="#sidebarNav" aria-controls="sidebarNav" aria-expanded="false"
+              aria-label="Toggle navigation">
+        <i class="bi bi-list" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    {#- Full-height column: the menu area (scrolls on its own on short screens) on top,
+        the tagline and the user block pinned to the bottom. -#}
+    <div class="collapse d-md-flex sidebar-body" id="sidebarNav">
+      <div class="sidebar-scroll">
+      <nav class="sidebar-nav">
+        {% block sidebar_nav %}
+          {# Each item: (endpoint, label, icon, section). A menu item is "active" when the
+             current page's endpoint starts with its blueprint, e.g. bookings.detail
+             lights up "Bookings". #}
+          {% if current_user and current_user.role == 'technician' %}
+            {% set items = [('technician.jobs', 'My Jobs', 'bi-tools', 'technician.')] %}
+          {% else %}
+            {% set items = [
+              ('dashboard.index', 'Dashboard', 'bi-grid-1x2', 'dashboard.'),
+              ('bookings.list_bookings', 'Bookings', 'bi-calendar-check', 'bookings.'),
+              ('technicians.list_technicians', 'Technicians', 'bi-person-badge', 'technicians.'),
+              ('invoices.list_invoices', 'Invoices', 'bi-receipt', 'invoices.'),
+              ('payments.list_payments', 'Payments', 'bi-cash-coin', 'payments.'),
+              ('customers.list_customers', 'Customers', 'bi-people', 'customers.'),
+              ('inventory.list_items', 'Inventory', 'bi-box-seam', 'inventory.'),
+              ('reports.index', 'Reports', 'bi-bar-chart', 'reports.'),
+            ] %}
+          {% endif %}
+          {% for endpoint, label, icon, section in items %}
+            {% set is_active = request.endpoint and request.endpoint.startswith(section) %}
+            <a href="{{ url_for(endpoint) }}" class="nav-item{% if is_active %} active{% endif %}"
+               {% if is_active %}aria-current="page"{% endif %}>
+              <i class="bi {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+            </a>
+          {% endfor %}
+        {% endblock %}
+      </nav>
+
+      {% if current_user and current_user.role == 'admin' %}
+        {# Desktop extras (hidden under 768px, see style.css section 13). #}
+        <div class="sidebar-extras">
+          <a href="{{ url_for('bookings.new') }}" class="btn btn-accent sidebar-cta">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> New Booking
+          </a>
+
+          {# Same COUNT query as the dashboard stat cards (queries.dashboard_counts). #}
+          {% set t = sidebar_today() %}
+          <section class="today-card" aria-labelledby="todayCardTitle">
+            <div class="today-head">
+              <span id="todayCardTitle" class="today-title">Today</span>
+              <time class="today-date" datetime="{{ today.isoformat() }}">{{ today.strftime('%a, %d %b') }}</time>
+            </div>
+            <dl class="today-list">
+              <div><dt>Today's jobs</dt><dd>{{ t.todays_bookings }}</dd></div>
+              <div><dt>Unpaid invoices</dt><dd>{{ t.pending_invoices }}</dd></div>
+            </dl>
+          </section>
+        </div>
+      {% endif %}
+      </div>
+
+      {% if current_user %}
+        {% set name_parts = current_user.display_name.split() %}
+        {% set initials = (name_parts[0][:1] ~ (name_parts[-1][:1] if name_parts|length > 1 else '')) if name_parts else '?' %}
+        <div class="sidebar-bottom">
+          <p class="sidebar-tagline">SB Volt · It's all about trust</p>
+          <div class="sidebar-user">
+            <div class="user-row">
+              <span class="user-avatar" aria-hidden="true">{{ initials|upper }}</span>
+              <div class="user-meta">
+                <div class="user-name" title="{{ current_user.display_name }}">{{ current_user.display_name }}</div>
+                <div class="user-role">{{ current_user.role|capitalize }}</div>
+              </div>
+            </div>
+            <a href="{{ url_for('auth.logout') }}" class="btn btn-sm sidebar-logout-btn">
+              <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Logout
+            </a>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </aside>
+
+  <main id="main" class="main-content">
+    <header class="topbar">
+      <div>
+        <h1 class="page-title">{% block page_title %}{{ self.title() }}{% endblock %}</h1>
+        {% block page_subtitle %}{% endblock %}
+      </div>
+      <div class="topbar-actions">
+        {% block topbar_actions %}
+          {# Search box filters the rows of tables marked data-searchable (see app.js). #}
+          <div class="search-box" role="search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <label for="globalSearch" class="visually-hidden">Search this page</label>
+            <input type="search" id="globalSearch" class="form-control" placeholder="Search jobs, customers..."
+                   data-search-input>
+          </div>
+          {% if current_user and current_user.role == 'admin' %}
+            <a href="{{ url_for('bookings.new') }}" class="btn btn-primary">+ New Booking</a>
+          {% endif %}
+        {% endblock %}
+      </div>
+    </header>
+
+    {% include "_flash.html" %}
+
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+
+{# Small toast used by placeholder buttons (e.g. Download PDF). #}
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+  <div id="appToast" class="toast flat-toast" role="status" aria-live="polite" aria-atomic="true">
+    <div class="d-flex">
+      <div class="toast-body" data-toast-body></div>
+      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+{% block vendor_scripts %}{% endblock %}
+<script src="{{ asset_url('js/app.js') }}"></script>
+</body>
+</html>

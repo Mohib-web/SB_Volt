@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Booking {{ booking.code }}{% endblock %}
+{% block page_subtitle %}
+  <p class="page-subtitle">{{ ui.status_pill(booking.status) }} Scheduled {{ booking.scheduled_date | datefmt }}</p>
+{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('bookings.list_bookings') }}" class="btn btn-outline-flat"><i class="bi bi-arrow-left" aria-hidden="true"></i> Bookings</a>
+  {# Same rule and same macro as the dashboard: Generate Invoice / View invoice / nothing. #}
+  {{ ui.invoice_action(booking, size='md') }}
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-xl-8">
+
+    {# ---- Service lines -------------------------------------------------- #}
+    <section class="panel" aria-labelledby="linesTitle">
+      <h2 id="linesTitle" class="panel-title">Service lines</h2>
+      <div class="table-responsive">
+        <table class="table flat-table">
+          <thead>
+            <tr><th scope="col">Service</th><th scope="col" class="text-end">Qty</th>
+                <th scope="col" class="text-end">Unit price</th><th scope="col" class="text-end">Line total</th></tr>
+          </thead>
+          <tbody>
+            {% for ln in booking.line_rows %}
+            <tr>
+              <td>{{ ln.service.name }}</td>
+              <td class="text-end">{{ ln.qty }}</td>
+              <td class="text-end text-nowrap">{{ ln.unit_price | pkr }}</td>
+              <td class="text-end text-nowrap">{{ ln.line_total | pkr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="empty-row">No service lines yet. Add one below so this job can be invoiced.</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr><th scope="row" colspan="3" class="text-end">Lines total</th>
+                <td class="text-end text-nowrap fw-bold">{{ booking.lines_total | pkr }}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {% if not booking.invoice and booking.status != 'Cancelled' %}
+      {# INSERT INTO booking_details (a trigger locks the lines once the booking is invoiced) #}
+      <form method="post" action="{{ url_for('bookings.add_line', booking_id=booking.id) }}" class="add-line-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label for="lineService" class="form-label">Add service</label>
+          <select id="lineService" name="service_id" class="form-select" required>
+            {% for s in services %}<option value="{{ s.id }}">{{ s.name }} · {{ s.unit_price | pkr }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="qty">
+          <label for="lineQty" class="form-label">Qty</label>
+          <input type="number" id="lineQty" name="qty" class="form-control" value="1" min="1" required>
+        </div>
+        <button type="submit" class="btn btn-outline-flat">Add line</button>
+      </form>
+      {% endif %}
+    </section>
+
+    {# ---- Completion report ---------------------------------------------- #}
+    <section class="panel" aria-labelledby="reportTitle">
+      <h2 id="reportTitle" class="panel-title">Technician's completion report</h2>
+      {% if booking.report %}
+        {% include "_report.html" %}
+      {% else %}
+        <p class="text-muted-flat mb-0">Not submitted yet. The job becomes <strong>Completed</strong> when the
+          assigned technician submits this report from the technician panel.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="col-xl-4">
+    {# ---- Customer ---------------------------------------------------------- #}
+    <section class="panel" aria-labelledby="custTitle">
+      <h2 id="custTitle" class="panel-title">Customer</h2>
+      <dl class="detail-list">
+        <div><dt>Name</dt><dd>{{ booking.customer.name }}</dd></div>
+        <div><dt>Phone</dt><dd>{{ booking.customer.phone }}</dd></div>
+        <div><dt>Email</dt><dd>{{ booking.customer.email or '—' }}</dd></div>
+        <div><dt>Job address</dt><dd>{{ booking.address }}</dd></div>
+        {% if booking.notes %}<div><dt>Notes</dt><dd>{{ booking.notes }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    {# ---- Assignment + status --------------------------------------------- #}
+    <section class="panel" aria-labelledby="assignTitle">
+      <h2 id="assignTitle" class="panel-title">Assignment &amp; status</h2>
+      {# UPDATE service_bookings: employee_id + booking_status (Completed needs the report: trigger) #}
+      <form method="post" action="{{ url_for('bookings.update', booking_id=booking.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label for="assignTech" class="form-label">Assigned technician</label>
+          <select id="assignTech" name="technician_id" class="form-select">
+            <option value="">Unassigned</option>
+            {% for t in technicians %}
+              <option value="{{ t.id }}" {% if booking.technician and booking.technician.id == t.id %}selected{% endif %}>
+                {{ t.name }} ({{ t.status }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="bookingStatus" class="form-label">Status</label>
+          <select id="bookingStatus" name="status" class="form-select" aria-describedby="statusHelp">
+            {% for s in statuses %}
+              {# "Completed" can only come from the technician's report. #}
+              <option value="{{ s }}" {% if s == booking.status %}selected{% endif %}
+                      {% if s == 'Completed' and not booking.report %}disabled{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+          <div id="statusHelp" class="form-text">Completed is set by the technician's completion report.</div>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Save</button>
+      </form>
+    </section>
+
+    {# ---- Invoice status ---------------------------------------------------- #}
+    <section class="panel" aria-labelledby="invTitle">
+      <h2 id="invTitle" class="panel-title">Invoice</h2>
+      {% if booking.invoice %}
+        <dl class="detail-list">
+          <div><dt>Invoice no.</dt><dd>{{ booking.invoice.invoice_no }}</dd></div>
+          <div><dt>Total</dt><dd>{{ booking.invoice.total | pkr }}</dd></div>
+          <div><dt>Balance</dt><dd>{{ booking.invoice.balance | pkr }}</dd></div>
+          <div><dt>Status</dt><dd>{{ ui.status_pill(booking.invoice.status) }}</dd></div>
+        </dl>
+        {{ ui.invoice_action(booking) }}
+      {% elif booking.can_generate_invoice %}
+        <p class="text-muted-flat">Job completed and ready to invoice.</p>
+        {{ ui.invoice_action(booking) }}
+      {% else %}
+        <p class="text-muted-flat mb-0">
+          {% if booking.status != 'Completed' %}An invoice can be generated once the job is Completed.
+          {% else %}Add at least one service line to generate the invoice.{% endif %}
+        </p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{{ ui.invoice_modal(default_due) }}
+{% endblock %}

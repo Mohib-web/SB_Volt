@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Technicians{% endblock %}
+
+{% block content %}
+{# All numbers come from MySQL (routes/technicians.py): list_technicians, open_bookings, recent_reports. #}
+<section class="stat-grid" aria-label="Technicians at a glance">
+  {{ ui.stat_card("Total technicians", stats.total) }}
+  {{ ui.stat_card("Available now", stats.available) }}
+  {{ ui.stat_card("On job", stats.on_job) }}
+  {{ ui.stat_card("Open jobs", stats.open_jobs,
+                  (stats.unassigned ~ " not assigned yet") if stats.unassigned else "All assigned") }}
+</section>
+
+<section class="tech-grid" aria-label="Technicians" data-searchable-cards>
+  {% for t in technicians %}
+  {% set load = ((t.jobs_open / busiest * 100) | round | int) if busiest else 0 %}
+  <article class="panel tech-card" data-search-item>
+    <div class="tech-card-head">
+      <div class="avatar" aria-hidden="true">{{ t.name[:1] }}</div>
+      <div>
+        <h2 class="tech-name">{{ t.name }}</h2>
+        <div class="text-muted-flat">{{ t.speciality }}</div>
+      </div>
+    </div>
+    <dl class="detail-list">
+      <div><dt>Phone</dt><dd>{{ t.phone }}</dd></div>
+      <div><dt>Status</dt><dd>{{ ui.availability(t.status) }}</dd></div>
+      <div><dt>Jobs completed</dt><dd class="num">{{ t.jobs_completed }}</dd></div>
+      <div><dt>Open jobs</dt><dd class="num">{{ t.jobs_open }}</dd></div>
+    </dl>
+
+    {# Open jobs compared with the busiest technician. #}
+    <div class="workload">
+      <div class="workload-head">
+        <span>Workload</span>
+        <span class="num">{{ t.jobs_open }} / {{ busiest }} open</span>
+      </div>
+      <div class="meter-bar{{ ' is-full' if busiest and t.jobs_open == busiest }}" role="img"
+           aria-label="{{ t.jobs_open }} open jobs; the busiest technician has {{ busiest }}">
+        <span style="width: {{ load }}%"></span>
+      </div>
+    </div>
+
+    <div class="tech-actions">
+      <a href="{{ url_for('bookings.list_bookings', technician=t.id) }}" class="btn btn-outline-primary-flat btn-sm">
+        <i class="bi bi-list-task" aria-hidden="true"></i> View jobs
+      </a>
+      <a href="tel:{{ t.phone | replace('-', '') }}" class="btn btn-outline-flat btn-sm"
+         aria-label="Call {{ t.name }} on {{ t.phone }}">
+        <i class="bi bi-telephone" aria-hidden="true"></i> Call
+      </a>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<div class="split-grid">
+  <section class="panel panel-fill" aria-labelledby="assignTitle">
+    <div class="panel-head">
+      <h2 id="assignTitle" class="panel-title">Current assignments <span class="count">{{ assignments | length }}</span></h2>
+      <a href="{{ url_for('bookings.list_bookings') }}" class="btn btn-outline-primary-flat btn-sm">
+        All bookings <i class="bi bi-arrow-right" aria-hidden="true"></i>
+      </a>
+    </div>
+    {% if assignments %}
+    <div class="table-responsive">
+      <table class="table flat-table" data-searchable>
+        <thead>
+          <tr><th scope="col">Job ID</th><th scope="col">Customer</th><th scope="col">Service</th>
+              <th scope="col">Technician</th><th scope="col">Scheduled</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>
+          {% for b in assignments %}
+          <tr>
+            <td><a href="{{ url_for('bookings.detail', booking_id=b.id) }}" class="job-id">{{ b.code }}</a></td>
+            <td>{{ b.customer.name }}</td>
+            <td>{{ b.service_summary }}</td>
+            <td>{% if b.technician %}{{ b.technician.name }}{% else %}<span class="text-muted-flat">Unassigned</span>{% endif %}</td>
+            <td class="text-nowrap">{{ b.scheduled_date | datefmt }}</td>
+            <td>{{ ui.status_pill(b.status) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {# Pinned to the card's bottom edge: open jobs per status (same rows as the table). #}
+    <div class="panel-foot assign-foot">
+      {% for s in ['Pending', 'Confirmed', 'In Progress'] %}
+        {% set n = assignments | selectattr('status', 'equalto', s) | list | length %}
+        <span class="assign-stat">{{ ui.status_pill(s) }} <span class="num">{{ n }}</span></span>
+      {% endfor %}
+      {% if stats.unassigned %}
+        <span class="assign-stat"><i class="bi bi-person-dash" aria-hidden="true"></i> Unassigned <span class="num">{{ stats.unassigned }}</span></span>
+      {% endif %}
+      <span class="assign-next">Next visit: <strong>{{ (assignments | map(attribute='scheduled_date') | min) | datefmt }}</strong></span>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-check2-circle" aria-hidden="true"></i>
+      <p class="empty-state-title">No open jobs right now</p>
+      <p class="empty-state-text">Every booking is completed or cancelled. New bookings will show up here.</p>
+      <a href="{{ url_for('bookings.new') }}" class="btn btn-accent btn-sm">+ New Booking</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="reportsTitle">
+    <h2 id="reportsTitle" class="panel-title">Recent completion reports</h2>
+    <ul class="report-feed">
+      {% for r in reports %}
+      <li>
+        <a href="{{ url_for('bookings.detail', booking_id=r.booking_id) }}" class="report-item">
+          <span class="report-item-head">
+            <span class="job-id">{{ r.booking_code }}</span>
+            <span class="report-date">{{ r.submitted_at | datefmt }}</span>
+          </span>
+          <span class="report-who">{{ r.technician }} · {{ r.customer }}</span>
+          <span class="report-notes">{{ r.notes_start }}{{ '…' if r.notes_cut }}</span>
+        </a>
+      </li>
+      {% else %}
+      <li class="text-muted-flat">No completion reports yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}
